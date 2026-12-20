@@ -1,14 +1,14 @@
-import { start, type Game } from "./game";
+import { home, restore, start, type Game } from "./game.ts";
 export interface PlatformAdapter {
   load(): Game;
   save(game: Game): boolean;
-  purchase(id: number): Promise<boolean>;
+  purchase(id: "rescue"): Promise<boolean>;
 }
 const key = "shtolnya-1";
 export const web: PlatformAdapter = {
   load() {
     try {
-      return JSON.parse(localStorage.getItem(key) ?? "null") ?? start();
+      return restore(JSON.parse(localStorage.getItem(key) ?? "null"));
     } catch {
       return start();
     }
@@ -34,3 +34,10 @@ const pending: PlatformAdapter = {
 export const telegramStars = { ...pending };
 export const yandexGames = { ...pending };
 export const platform: PlatformAdapter = web;
+
+export async function rescuePack(g: Game, adapter = platform): Promise<Game> {
+  if (g.mode !== "danger" || !g.bag.length) return g;
+  if (g.gift || g.spare || (await adapter.purchase("rescue")))
+    return home(g, true);
+  return g;
+}

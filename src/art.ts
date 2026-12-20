@@ -3,7 +3,7 @@ type P = [number, number];
 export function draw(canvas: HTMLCanvasElement, g: Game) {
   const c = canvas.getContext("2d")!;
   c.setTransform(2, 0, 0, 2, 0, 0);
-  let seed = 971 * g.run;
+  let seed = 971 * g.run + 59 * g.floor;
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   function poly(color: string, ...pts: P[]) {
     c.fillStyle = color;
@@ -48,10 +48,20 @@ export function draw(canvas: HTMLCanvasElement, g: Game) {
       ])
       .map((p) => mix(p, [x, y], 0.035));
     const inner = outer.map((p) => mix(p, [x, y], 0.14 + r() * 0.35));
-    const { vein, rich, hp, marked } = block(g, i),
+    const { lit, glint, hp, marked } = block(g, i),
       hits = g.hits[i];
-    const base = 24 + r() * 12 - Math.hypot(x - 270, y - 205) / 28;
-    const rock = (l: number) => "hsl(210 7% " + l + "%)";
+    const base =
+      29 +
+      (lit ? 7 : 0) -
+      Math.min(10, g.floor) +
+      r() * 12 -
+      Math.hypot(x - 270, y - 205) / 28;
+    const rock = (l: number) =>
+      "hsl(" +
+      [210, 26, 164, 252, 12, 192][(g.floor - 1) % 6] +
+      " 15% " +
+      l +
+      "%)";
     poly(rock(base), ...outer);
     outer.forEach((p, k) => {
       const m = (k + 1) % 8,
@@ -80,14 +90,25 @@ export function draw(canvas: HTMLCanvasElement, g: Game) {
       [x + 39, y - 36],
     ];
     line("#161519a0", 2, ...path);
-    if (vein || marked) {
-      glow(x, y, 54, "#ffb13745");
-      line("#c28a42", rich ? 4 : 2, ...path);
-      for (let a = 0; a < (rich ? 15 : 7); a++) {
-        const u = x + Math.sin(a * 32 + i) * 29,
-          v = y - u + x + Math.cos(a * 4) * 10;
-        poly("#e3a547", [u - 6, v + 7], [u + 3, v - 6], [u + 5, v], [u, v + 6]);
-        line("#ffe7a0", 2, [u - 5, v + 6], [u + 3, v - 5]);
+    if (!lit) poly("#08070883", ...outer);
+    else {
+      glow(x, y, 83 + g.levels[2] * 8, "#ffdf924a");
+      if (glint !== undefined) {
+        const dx = (glint % 5) - (i % 5),
+          dy = Math.trunc((glint - i) / 5);
+        c.save();
+        c.translate(x, y);
+        c.rotate(Math.atan2(dy, dx));
+        line(
+          "#ffe0a0",
+          2 + g.levels[2] * 0.6,
+          [6, 6],
+          [17, -4],
+          [24, 0],
+          [42, -7],
+        );
+        glow(34, -5, 14 + g.levels[2] * 6, "#ffcf7cb0");
+        c.restore();
       }
     }
     for (let h = 0; h < hits * 2; h++) {
@@ -106,13 +127,19 @@ export function draw(canvas: HTMLCanvasElement, g: Game) {
       line("#fff7cf", 6, [x + 17, y - 17], [x - 17, y + 17]);
     }
   }
+  for (let j = 0; j < 20; j++) {
+    if (!block(g, j).lit) continue;
+    const x = 76 + (j % 5) * 112,
+      y = 69 + Math.floor(j / 5) * 113;
+    poly("#ffdb8310", [297, 28], [x - 57, y + 43], [x + 57, y + 43]);
+  }
   const shade = c.createRadialGradient(280, 210, 40, 280, 210, 360);
   shade.addColorStop(0, "#ffe6a917");
   shade.addColorStop(0.6, "#10090225");
   shade.addColorStop(1, "#050506df");
   c.fillStyle = shade;
   c.fillRect(0, 0, 600, 480);
-  poly("#ffe5a410", [260, -50], [332, -50], [558, 480], [30, 480]);
+
   for (const side of [0, 1]) {
     c.save();
     if (side) {

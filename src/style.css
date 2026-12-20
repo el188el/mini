@@ -465,3 +465,142 @@ small {
     min-height: 210px;
   }
 }
+.shaft {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 6px;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  background: linear-gradient(#71573d, #393028) center/2px 100% no-repeat;
+}
+aside div {
+  position: relative;
+  border: 1px solid #5f5444;
+  border-radius: 50%;
+  width: 28px;
+  line-height: 26px;
+  text-align: center;
+  background: #1a1918;
+  color: #a59887;
+  font-size: 13px;
+}
+aside .here {
+  background: #e3ad60;
+  color: #261b11;
+  border-color: #ffe2a4;
+  font-weight: bold;
+  box-shadow: 0 0 0 3px #75553188;
+}
+aside .passed {
+  border-color: #bb8850;
+  color: #d9ab74;
+}
+aside sup,
+aside strong {
+  position: absolute;
+  color: #edbd75;
+  right: -9px;
+  top: -12px;
+  font-size: 16px;
+  text-shadow: 1px 1px 2px #000;
+}
+aside strong {
+  color: white;
+  top: 8px;
+  left: -29px;
+  font-size: 21px;
+}
+.grid button {
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.grid .chute {
+  color: #ffd89b;
+  background: #271c11;
+  border: 1px solid #bf965c;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  opacity: 1;
+}
+.grid button:disabled:has(.chute) {
+  opacity: 0.87;
+}
+.wall {
+  animation: enter 0.45s ease-out;
+}
+@keyframes enter {
+  from {
+    transform: translateY(12px);
+    filter: brightness(0.45);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wall {
+    animation: none;
+  }
+}
+em {
+  background: #151310aa;
+  padding: 2px;
+  font-size: 11px;
+}
+.tool {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.tool button {
+  flex: none;
+}
+.sample {
+  width: 84px;
+  height: 78px;
+  display: block;
+  margin: auto;
+  filter: drop-shadow(2px 5px 3px #0006);
+}
+.scale .sample {
+  height: 54px;
+}
+.shelf {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  background: #211811;
+  border: 5px solid #634025;
+  border-radius: 6px;
+  box-shadow: inset 0 8px 14px #110b07;
+}
+figure {
+  margin: 0;
+  text-align: center;
+  border-bottom: 12px ridge #985f35;
+  background: repeating-linear-gradient(
+    92deg,
+    #d49d5405 0 4px,
+    transparent 5px 11px
+  );
+  padding: 4px;
+}
+figcaption {
+  font: bold 15px Georgia;
+  color: #efc892;
+}
+figcaption small {
+  font: 12px/1.45 Arial;
+}
+@media (max-width: 430px) {
+  .hint {
+    font-size: 13px;
+  }
+  .primary {
+    font-size: 18px;
+  }
+}
