@@ -604,3 +604,218 @@ figcaption small {
     font-size: 18px;
   }
 }
+.tier0 {
+  --tone: #adb8bc;
+}
+.tier1 {
+  --tone: #79c5a0;
+}
+.tier2 {
+  --tone: #c699e6;
+}
+.tier3 {
+  --tone: #ffc15b;
+  --fire: #b34928;
+}
+.slots button[class*="tier"],
+.prize,
+.atlas > div,
+.swap button,
+figure {
+  border: 1px solid var(--tone);
+  box-shadow:
+    inset 0 0 17px color-mix(in srgb, var(--fire, var(--tone)) 26%, transparent),
+    0 0 6px color-mix(in srgb, var(--tone) 18%, transparent);
+}
+figure {
+  border-bottom: 12px ridge #985f35;
+}
+.heavy i {
+  animation: pulse 2.7s ease-in-out infinite;
+}
+.sealed i {
+  background: radial-gradient(
+    ellipse,
+    #272024 18%,
+    var(--tone) 26%,
+    #584534 48%,
+    #b49c7d 67%,
+    #4a392b
+  );
+}
+@keyframes pulse {
+  50% {
+    transform: scale(1.12);
+    filter: brightness(1.4);
+  }
+}
+.shell,
+.prize {
+  width: 100%;
+  background: radial-gradient(ellipse, #49362a, #1e1815);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px;
+  text-align: center;
+  gap: 6px;
+}
+.shell svg {
+  height: 127px;
+  width: 170px;
+  color: var(--tone);
+  animation: knock 0.24s ease-out;
+}
+.shell.stage1 svg {
+  filter: drop-shadow(0 0 5px var(--tone));
+}
+.shell.stage2 svg {
+  animation:
+    knock 0.24s,
+    glimmer 0.55s forwards;
+}
+@keyframes knock {
+  40% {
+    transform: translateY(4px) rotate(3deg);
+  }
+}
+@keyframes glimmer {
+  40% {
+    filter: drop-shadow(0 0 13px #ffd89c) brightness(1.5);
+  }
+  100% {
+    filter: drop-shadow(0 0 10px var(--tone));
+  }
+}
+.prize {
+  margin-bottom: 14px;
+  color: var(--tone);
+  animation: showcase 0.54s ease-out;
+}
+.prize .sample {
+  height: 110px;
+  width: 130px;
+  filter: drop-shadow(0 0 12px var(--fire, var(--tone)));
+}
+.prize strong {
+  font: bold 19px Georgia;
+}
+.prize small,
+.atlas small {
+  margin: 0;
+}
+@keyframes showcase {
+  from {
+    transform: scale(0.86);
+    filter: brightness(1.9);
+  }
+}
+.assay .row button {
+  flex: 1;
+  padding-inline: 4px;
+}
+.sell {
+  background: #d9aa68;
+  color: #281c12;
+}
+summary {
+  padding: 16px 0 4px;
+  color: #eac189;
+  cursor: pointer;
+  font-weight: bold;
+}
+.chest {
+  margin-bottom: 15px;
+}
+.chest h2 {
+  font-size: 19px;
+}
+.odds,
+.swap,
+.atlas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+.odds span {
+  font-size: 13px;
+  color: var(--tone);
+}
+.odds b {
+  font-size: 13px;
+}
+.seals {
+  display: flex;
+  gap: 6px;
+}
+.seals span {
+  flex: 1;
+  height: 6px;
+  background: #150f0c;
+  border-radius: 2px;
+}
+.seals span:last-child {
+  outline: 1px solid #daba84;
+}
+.seals .used {
+  background: #daba84;
+}
+.atlas > div {
+  border-radius: 9px;
+  background: #211a17;
+  text-align: center;
+  font: bold 14px Georgia;
+  padding: 6px;
+  color: var(--tone);
+}
+.atlas i {
+  display: block;
+  background: #0f0d0c;
+  margin: 23px auto;
+}
+.atlas small {
+  display: block;
+  font: 12px Arial;
+  margin-top: 4px;
+}
+.swap button {
+  font-size: 13px;
+  padding: 6px;
+}
+@media (max-width: 480px) {
+  .slots:has(button:nth-child(5)) button {
+    height: 48px;
+    gap: 0;
+    font-size: 12px;
+  }
+  .slots:has(button:nth-child(5)) i {
+    height: 25px;
+    width: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .heavy i,
+  .shell svg,
+  .shell.stage2 svg,
+  .prize {
+    animation: none;
+  }
+}
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-height: 700px) and (max-width: 480px) {
+  main:has(.slots button:nth-child(5)) canvas {
+    max-height: calc(100svh - 440px);
+    min-height: 198px;
+  }
+  section:has(.slots button:nth-child(5)) {
+    padding-block: 10px;
+  }
+  .slots:has(button:nth-child(5)) {
+    margin-top: 4px;
+    gap: 4px;
+  }
+}

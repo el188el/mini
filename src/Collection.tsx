@@ -1,6 +1,6 @@
-import { minerals, type Stone, type Game } from "./game";
+import { tiers, baseTier, minerals, type Stone, type Game } from "./game";
 const hues = [
-  195, 43, 151, 272, 349, 212, 29, 177, 322, 185, 356, 140, 229, 204,
+  195, 43, 151, 272, 349, 212, 29, 177, 322, 185, 356, 140, 229, 204, 278, 19,
 ];
 export function Specimen({ item: s }: { item: Stone }) {
   const n = s.grams + s.kind * 7 + s.depth;
@@ -57,13 +57,22 @@ export function Shelf({ items }: { items: Stone[] }) {
   return (
     <div className="shelf">
       {items.map((item, i) => (
-        <figure key={i}>
+        <figure key={i} className={"tier" + item.tier}>
           <Specimen item={item} />
           <figcaption>
             {minerals[item.kind]}
             <small>
-              {item.depth} м · {item.grams} г<br />
+              {tiers[item.tier]}
+              <br />
+              {item.depth ? item.depth + " м" : "Экспедиция"} · {item.grams} г
+              <br />
               {item.flaw}
+              {item.trait && (
+                <>
+                  <br />
+                  {item.trait}
+                </>
+              )}
               <br />
               {item.value} мон.
             </small>
@@ -99,5 +108,29 @@ export function Rail({ g }: { g: Game }) {
         </div>
       ))}
     </aside>
+  );
+}
+
+export function Atlas({ g }: { g: Game }) {
+  return (
+    <>
+      <p>
+        Открыто {g.atlas.length} / {minerals.length}
+      </p>
+      <div className="atlas">
+        {minerals.map((name, i) => {
+          const item = g.atlas.find((s) => s.kind === i);
+          return (
+            <div key={name} className={"tier" + (item?.tier ?? baseTier(i))}>
+              {item ? <Specimen item={item} /> : <i />}
+              {item ? name : "???"}
+              <small>{tiers[item?.tier ?? baseTier(i)]}</small>
+            </div>
+          );
+        })}
+      </div>
+      <h2>Моя полка · {g.shelf.length}</h2>
+      {g.shelf.length ? <Shelf items={g.shelf} /> : "Полка пока пуста"}
+    </>
   );
 }

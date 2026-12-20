@@ -1,4 +1,5 @@
-import { Specimen, Shelf, Rail } from "./Collection";
+import { Assay } from "./Assay";
+import { Atlas, Rail } from "./Collection";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -12,7 +13,6 @@ import {
   Wind,
   Mountain,
   Lightbulb,
-  Scale,
   Hammer,
   Gem,
   X,
@@ -25,13 +25,19 @@ import {
   gear,
   home,
   minerals,
-  climbCost,
+  ascent,
+  capacity,
+  pocket,
+  atRisk,
+  freeRescue,
+  airCapacity,
+  packEffects,
+  swap,
   inscription,
   price,
   upgrade,
   effects,
   strike,
-  type Stone,
 } from "./game";
 import { platform, rescuePack } from "./platform";
 import { draw } from "./art";
@@ -61,16 +67,49 @@ function tap(sound: boolean, broken = false, ping = false) {
     o.stop(t + 0.85);
   }
 }
-function passport(s: Stone) {
-  return (
-    <article>
-      <Gem />
-      {minerals[s.kind]} · {s.grams} г · {s.depth} м
-      <small>
-        {s.flaw} · Оценка — {s.value} мон.
-      </small>
-    </article>
-  );
+function pulse(sound: boolean) {
+  navigator.vibrate?.([38, 65, 30]);
+  if (!sound || !audio) return;
+  const a = audio;
+  for (const delay of [0.12, 0.38]) {
+    const o = a.createOscillator(),
+      v = a.createGain(),
+      t = a.currentTime + delay;
+    o.frequency.setValueAtTime(130, t);
+    o.frequency.exponentialRampToValueAtTime(51, t + 0.25);
+    v.gain.setValueAtTime(0.19, t);
+    v.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    o.connect(v).connect(a.destination);
+    o.start(t);
+    o.stop(t + 0.26);
+  }
+}
+function chime(sound: boolean, step: number, tier: number) {
+  navigator.vibrate?.(step === 3 ? [30, 45, 45] : step * 12);
+  if (!sound || !window.AudioContext) return;
+  const a = (audio ??= new AudioContext());
+  void a.resume();
+  const notes =
+    step < 3
+      ? [165 * step]
+      : [
+          [220, 330],
+          [294, 440, 587],
+          [330, 494, 659, 784],
+          [392, 494, 587, 784, 988],
+        ][tier];
+  notes.forEach((f, i) => {
+    const o = a.createOscillator(),
+      v = a.createGain(),
+      t = a.currentTime + 0.095 * i;
+    o.frequency.value = f;
+    o.type = i ? "sine" : "triangle";
+    v.gain.setValueAtTime(0.045 * step, t);
+    v.gain.exponentialRampToValueAtTime(0.0001, t + 0.3 * step);
+    o.connect(v).connect(a.destination);
+    o.start(t);
+    o.stop(t + 1);
+  });
 }
 function meter(air: boolean, n: number, capacity: number) {
   return (
@@ -90,7 +129,6 @@ function App() {
   const [g, set] = useState(platform.load),
     [sound, mute] = useState(true),
     [modal, show] = useState(""),
-    [clean, wash] = useState(false),
     [saved, status] = useState(true);
   const pick = useRef<SVGSVGElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -100,21 +138,12 @@ function App() {
   }, [g]);
   const mine = g.mode !== "home",
     s = g.bag[0],
-    full = g.bag.length === 4;
+    full = g.bag.length >= capacity(g);
   const close = () => show("");
-  const finish = (sell: boolean) => {
-    set({
-      ...g,
-      bag: g.bag.slice(1),
-      coins: g.coins + (sell ? s.value : 0),
-      shelf: sell ? g.shelf : [s, ...g.shelf],
-    });
-    wash(false);
-  };
   const [busy, wait] = useState(false),
     [failed, fail] = useState(false);
-  const cost = climbCost(g.floor);
-  const free = g.gift && !g.spare;
+  const cost = ascent(g);
+  const free = freeRescue(g);
   async function savePack() {
     wait(true);
     fail(false);
@@ -134,14 +163,14 @@ function App() {
       : g.air <= cost + 7 || g.roof <= 12
         ? "Пора наверх! Запас на исходе."
         : full
-          ? "Рюкзак полон. Пора наверх."
+          ? "Рюкзак полон. Решите, что оставить."
           : g.note ||
             (g.cache?.floor === g.floor
               ? "Под крестом ваша находка."
               : "Бейте по светлым камням. Стрелка — спуск.");
   return (
     <>
-      <header inert={!!modal || g.mode === "danger"}>
+      <header inert={!!modal || !!g.pending || g.mode === "danger"}>
         <div className="row">
           <Pickaxe className="logo" />
           <h1>Штольня</h1>
@@ -157,7 +186,7 @@ function App() {
           </button>
         </div>
       </header>
-      <main inert={!!modal || g.mode === "danger"}>
+      <main inert={!!modal || !!g.pending || g.mode === "danger"}>
         {!saved && <p>Сохранение недоступно</p>}
         <div className="title row">
           <Layers />
@@ -168,7 +197,7 @@ function App() {
         {mine ? (
           <>
             <div className="meters">
-              {meter(true, g.air, 100 + 25 * g.levels[1])}
+              {meter(true, g.air, airCapacity(g))}
               {meter(false, g.roof, 100 + 25 * g.levels[3])}
             </div>
             <div className="shaft">
@@ -181,7 +210,7 @@ function App() {
                     return (
                       <button
                         key={i}
-                        disabled={full || !b.lit}
+                        disabled={!b.lit}
                         aria-label={
                           (b.marked
                             ? "Крест"
@@ -198,6 +227,8 @@ function App() {
                         onClick={(e) => {
                           const next = strike(g, i);
                           tap(sound, h + 1 === b.hp, b.glint !== undefined);
+                          const find = next.pending ?? next.bag[g.bag.length];
+                          if (find && (find.tier || find.geode)) pulse(sound);
                           if (
                             !matchMedia("(prefers-reduced-motion: reduce)")
                               .matches
@@ -310,13 +341,24 @@ function App() {
             <section>
               <div className="row">
                 <Backpack />
-                Рюкзак<b>{g.bag.length} / 4</b>
+                Рюкзак{pocket(g) && <small> · Сейф-карман</small>}
+                <b>
+                  {g.bag.length} / {capacity(g)}
+                </b>
               </div>
               <div className="slots">
-                {[0, 1, 2, 3].map((i) => {
+                {Array.from({ length: capacity(g) }, (_, i) => i).map((i) => {
                   const item = g.bag[i];
                   return (
                     <button
+                      className={
+                        item
+                          ? "tier" +
+                            item.tier +
+                            (item.tier ? " heavy" : "") +
+                            (item.geode ? " sealed" : "")
+                          : ""
+                      }
                       disabled={!item}
                       key={i}
                       onClick={() => show(String(i))}
@@ -346,53 +388,16 @@ function App() {
               <b>{g.coins}</b>
               <Coins />
             </div>
-            <section>
-              <h2>
-                <Scale />
-                Весы пробирщика
-              </h2>
-              {s ? (
-                <>
-                  <div className={clean ? "scale weighed" : "scale"}>
-                    {clean ? <Specimen item={s} /> : <i />}
-                    <div />
-                  </div>
-                  {clean ? (
-                    passport(s)
-                  ) : (
-                    <p>
-                      {s.raw}, {s.grams} г · {s.depth} м
-                    </p>
-                  )}
-                  {clean ? (
-                    <div className="row">
-                      <button onClick={() => finish(false)}>На полку</button>
-                      <button onClick={() => finish(true)}>
-                        Продать за {s.value}
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      className="primary"
-                      onClick={() => {
-                        tap(sound, true);
-                        wash(true);
-                      }}
-                    >
-                      Очистить и взвесить
-                    </button>
-                  )}
-                </>
-              ) : (
-                <p>
-                  {g.cache
-                    ? "На следующем спуске ищите крест на этаже " +
-                      g.cache.floor +
-                      "."
-                    : "Все камни разобраны. Можно спускаться."}
-                </p>
-              )}
-            </section>
+            {g.cache && (
+              <p>На следующем спуске ищите крест на этаже {g.cache.floor}.</p>
+            )}
+            {s && (
+              <Assay
+                g={g}
+                set={set}
+                ring={(step, tier) => chime(sound, step, tier)}
+              />
+            )}
             <button
               className="primary"
               disabled={!!s}
@@ -400,11 +405,22 @@ function App() {
             >
               <ArrowDown />В шахту
             </button>
-            <button className="wide" onClick={() => show("Моя полка")}>
+            <button
+              className="wide"
+              onClick={() => show("Атлас коллекционера")}
+            >
               <Gem />
-              Моя полка · {g.shelf.length}
+              Атлас · {g.atlas.length} / {minerals.length}
             </button>
+            {!s && (
+              <Assay
+                g={g}
+                set={set}
+                ring={(step, tier) => chime(sound, step, tier)}
+              />
+            )}
             <section>
+              {g.blueprint && <small>Чертёж баллона · +15% воздуха</small>}
               <h2>
                 <Hammer />
                 Верстак
@@ -414,14 +430,15 @@ function App() {
                 return (
                   <article className="tool" key={name}>
                     <div>
-                      {name} · {level}/3<small>{effects[i]}</small>
+                      {name} · {level}/6
+                      <small>{i === 4 ? packEffects[level] : effects[i]}</small>
                     </div>
                     <button
-                      disabled={level >= 3 || g.coins < price(level)}
+                      disabled={level >= 6 || g.coins < price(level)}
                       aria-label={"Улучшить: " + name}
                       onClick={() => set(upgrade(g, i))}
                     >
-                      {level === 3 ? "Предел" : price(level) + " мон."}
+                      {level === 6 ? "Предел" : price(level) + " мон."}
                     </button>
                   </article>
                 );
@@ -430,10 +447,43 @@ function App() {
           </>
         )}
       </main>
-      {(modal || g.mode === "danger") && (
+      {(modal || g.pending || g.mode === "danger") && (
         <div className="veil">
           <section role="dialog" aria-modal="true">
-            {modal ? (
+            {g.pending ? (
+              <>
+                <h2>Рюкзак полон</h2>
+                <p>
+                  {g.pending.raw}, {g.pending.grams} г. Какой камень оставить
+                  вместо него?
+                </p>
+                <div className="swap">
+                  {g.bag.map((t, i) => (
+                    <button
+                      className={"tier" + t.tier}
+                      key={i}
+                      onClick={() => set(swap(g, i))}
+                    >
+                      {t.raw} · {t.grams} г
+                    </button>
+                  ))}
+                </div>
+                <button className="primary" onClick={() => set(home(g))}>
+                  Наверх · −{cost}% O₂
+                </button>
+                <small>
+                  При подъёме новая находка останется здесь.
+                  {g.air <= cost ? " Воздуха не хватит!" : ""}
+                </small>
+                <button
+                  onClick={() =>
+                    set({ ...g, pending: null, note: "Находка оставлена" })
+                  }
+                >
+                  Оставить новую находку
+                </button>
+              </>
+            ) : modal ? (
               <>
                 <button className="close" aria-label="Закрыть" onClick={close}>
                   <X />
@@ -460,18 +510,20 @@ function App() {
                       камень. Вернуть его можно только в следующем спуске.
                     </p>
                     <p>
-                      Наверху очистите находки. Оставьте их на полке или
-                      продайте, чтобы купить снаряжение.
+                      Тяжёлые камни с мерцанием особенно ценны. На поверхности
+                      разбейте оболочку тремя ударами. Оставьте находки на полке
+                      или продайте, чтобы купить снаряжение.
+                    </p>
+                    <p>
+                      Сейф-карман открывается на третьем уровне рюкзака.
+                      Дедовская лебёдка доступна один раз, если среди находок
+                      есть редкая или лучше. Отказ сохранит её.
                     </p>
                   </>
-                ) : modal === "Моя полка" ? (
+                ) : modal === "Атлас коллекционера" ? (
                   <>
                     <h2>{modal}</h2>
-                    {g.shelf.length ? (
-                      <Shelf items={g.shelf} />
-                    ) : (
-                      "Полка пока пуста"
-                    )}
+                    <Atlas g={g} />
                   </>
                 ) : (
                   <>
@@ -484,7 +536,7 @@ function App() {
             ) : (
               <>
                 <h2>{g.roof ? "Кислород закончился" : "Обвал!"}</h2>
-                {s && (
+                {atRisk(g) && (
                   <>
                     <button
                       disabled={busy}
@@ -509,9 +561,14 @@ function App() {
                   </>
                 )}
                 <p>
-                  {g.bag.length
-                    ? "Без лебёдки рюкзак останется внизу. Лучшую находку можно вернуть только в следующем спуске."
-                    : "Вы выбрались налегке."}
+                  {s &&
+                    pocket(g) &&
+                    "Сейф-карман сохранит самый дорогой камень. "}
+                  {atRisk(g)
+                    ? "Без лебёдки лучшую из потерянных находок можно вернуть только в следующем спуске."
+                    : s
+                      ? ""
+                      : "Вы выбрались налегке."}
                 </p>
                 <button
                   disabled={busy}
@@ -520,7 +577,7 @@ function App() {
                     set(home(g));
                   }}
                 >
-                  {s ? "Оставить рюкзак" : "Наверх"}
+                  {atRisk(g) ? "Оставить рюкзак" : "Наверх"}
                 </button>
               </>
             )}

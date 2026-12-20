@@ -1,4 +1,8 @@
 export type Stone = {
+  tier: number;
+  trait?: string;
+  cut?: string;
+  geode?: boolean;
   raw: string;
   grams: number;
   depth: number;
@@ -21,13 +25,16 @@ export const minerals = [
   "Изумруд",
   "Сапфир",
   "Алмаз",
+  "Александрит",
+  "Огненный опал",
 ];
-export const gear = ["Кирка", "Баллон", "Фонарь", "Крепь"];
+export const gear = ["Кирка", "Баллон", "Фонарь", "Крепь", "Рюкзак"];
 export const effects = [
   "Быстрее дробит камень",
   "Больше воздуха на 25%",
   "Ярче блики и свет на забое",
   "Прочнее свод на 25%",
+  "Расширение и защита груза",
 ];
 const marks = [
   "Здесь оставили сломанную кирку",
@@ -40,7 +47,12 @@ const marks = [
 const wall = () => Array.from<number>({ length: 20 }).fill(0);
 export function start(run = 1) {
   return {
-    version: 2,
+    version: 3,
+    step: 0,
+    pulls: 0,
+    atlas: [] as Stone[],
+    pending: null as Stone | null,
+    blueprint: false,
     run,
     floor: 1,
     record: 1,
@@ -50,7 +62,7 @@ export function start(run = 1) {
     bag: [] as Stone[],
     shelf: [] as Stone[],
     coins: 0,
-    levels: [0, 0, 0, 0],
+    levels: [0, 0, 0, 0, 0],
     gift: true,
     spare: false,
     cache: null as { floor: number; stone: Stone } | null,
@@ -65,28 +77,61 @@ type Legacy = Pick<
 > & { tools: boolean[]; cache: Stone | null };
 export function restore(old: Legacy | Game | null): Game {
   if (!old) return start();
-  if ("version" in old) return old;
-  const { run, bag, shelf, coins, gift, tools, mode, cache } = old;
-  // Old walls had no shaft. Keep the haul and convert unused supplies.
+  if ("version" in old && old.version === 3) return old;
+  const base = start(old.run);
+  const state =
+    "version" in old
+      ? old
+      : {
+          ...base,
+          ...old,
+          levels: [0, +old.tools[1], 0, +old.tools[2]],
+          spare: old.tools[0],
+          cache: old.cache ? { floor: 1, stone: old.cache } : null,
+        };
+  const migrate = (item: Stone) => ({ ...item, tier: baseTier(item.kind) });
+  const shelf = state.shelf.map(migrate);
   return {
-    ...start(run),
-    bag,
+    ...base,
+    ...state,
+    version: 3,
+    levels: [...state.levels.slice(0, 4), 0],
+    bag: state.bag.map(migrate),
     shelf,
-    coins,
-    gift,
-    mode,
-    spare: tools[0],
-    levels: [0, +tools[1], 0, +tools[2]],
-    cache: cache ? { floor: 1, stone: cache } : null,
-    ...(mode === "danger" ? { air: old.air, roof: old.roof } : {}),
+    atlas: [...new Map(shelf.map((t) => [t.kind, t])).values()],
+    cache: state.cache
+      ? { ...state.cache, stone: migrate(state.cache.stone) }
+      : null,
   };
 }
+export const tiers = ["Обычный", "Редкий", "Реликтовый", "Легендарный"];
+export const multipliers = [1, 2, 4, 8];
+export const baseTier = (kind: number) =>
+  kind < 3 ? 0 : kind < 8 ? 1 : kind < 13 ? 2 : 3;
+export const capacity = (g: Game) => [4, 5, 6, 6, 6, 6, 8][g.levels[4]];
+export const pocket = (g: Game) => g.levels[4] >= 3;
+export const packEffects = [
+  "5 мест",
+  "6 мест",
+  "Сейф-карман для лучшей находки",
+  "Подъём дешевле на 1%",
+  "Подъём дешевле ещё на 1%",
+  "8 мест",
+  "8 мест и сейф-карман",
+];
+export const atRisk = (g: Game) => g.bag.length > Number(pocket(g));
+export const freeRescue = (g: Game) =>
+  g.gift && !g.spare && atRisk(g) && g.bag.some((t) => t.tier > 0);
+export const airCapacity = (g: Game) =>
+  100 + 25 * g.levels[1] + (g.blueprint ? 15 : 0);
+export const ascent = (g: Game) =>
+  climbCost(g.floor) - Math.min(2, Math.max(0, g.levels[4] - 3));
 export const climbCost = (floor: number) => floor * 4;
-export const price = (level: number) => 10 * (level + 1);
+export const price = (level: number) => 10 * (level + 1) + 5 * level * level;
 export function upgrade(g: Game, i: number) {
   const level = g.levels[i],
     cost = price(level);
-  if (g.mode !== "home" || level >= 3 || g.coins < cost) return g;
+  if (g.mode !== "home" || level >= 6 || g.coins < cost) return g;
   return {
     ...g,
     coins: g.coins - cost,
@@ -130,25 +175,47 @@ export function block(g: Game, i: number) {
     glint,
   };
 }
-function stone(g: Game, i: number): Stone {
+export function rollTier(chances: number[], roll: number) {
+  let cumulative = 0;
+  for (let tier = 3; tier > 0; tier--) {
+    cumulative += chances[tier];
+    if (roll < cumulative / 100) return tier;
+  }
+  return 0;
+}
+export function kindFor(tier: number, random: () => number) {
+  const pool = minerals.map((_, i) => i).filter((i) => baseTier(i) === tier);
+  return pool[Math.floor(random() * pool.length)];
+}
+export function stone(g: Game, i: number, random = Math.random): Stone {
   const n = i * 13 + g.run * 31 + g.floor * 19;
-  const grams = 18 + (n % 43);
-  const kind = Math.min(
-    minerals.length - 1,
-    2 * (g.floor - 1) + ((n + Math.floor(i / 5)) % 4),
+  const geode = random() < 0.09;
+  const depth = Math.min(g.floor - 1, 8);
+  const legendary = 0.25 + depth * 0.6 + (geode ? 2 : 0);
+  const relic = 2 + depth * 2 + (geode ? 8 : 0);
+  const rare = 18 + depth * 3 + (geode ? 12 : 0);
+  const tier = rollTier(
+    [100 - legendary - relic - rare, rare, relic, legendary],
+    random(),
   );
+  const kind = kindFor(tier, random);
+  const grams = 18 + (n % 43) + tier * 46;
   return {
+    tier,
+    geode,
     grams,
     depth: g.floor * 5,
     kind,
-    raw: ["Тёмный сросток", "Пёстрый обломок", "Серый желвак"][n % 3],
+    raw: geode
+      ? "Запечатанная жеода"
+      : ["Тёмный сросток", "Пёстрый обломок", "Серый желвак"][n % 3],
     flaw: ["Скол", "Тонкая трещина", "Без изъянов"][n % 3],
-    value: Math.floor(grams / 6) + kind * 2 + g.floor,
+    value: (Math.floor(grams / 6) + g.floor) * multipliers[tier],
   };
 }
-export function strike(state: Game, i: number): Game {
+export function strike(state: Game, i: number, random = Math.random): Game {
   const b = block(state, i);
-  if (state.mode !== "mine" || state.bag.length === 4 || !b.lit) return state;
+  if (state.mode !== "mine" || state.pending || !b.lit) return state;
   const g = { ...state, hits: [...state.hits] };
   g.air = Math.max(0, g.air - 3);
   g.roof = Math.max(0, g.roof - (b.hp > 2 ? 4 : 2));
@@ -157,14 +224,17 @@ export function strike(state: Game, i: number): Game {
   const broken = ++g.hits[i] === b.hp;
   if (broken) {
     if (b.marked || b.vein) {
-      const item = b.marked ? g.cache!.stone : stone(g, i);
+      const item = b.marked ? g.cache!.stone : stone(g, i, random);
       if (b.marked) g.cache = null;
-      g.bag = [...g.bag, item];
+      if (g.bag.length >= capacity(g)) g.pending = item;
+      else g.bag = [...g.bag, item];
       g.note = item.raw + ", " + item.grams + " г";
     } else if (b.glint === undefined) g.note = "Пустая порода";
   }
-  if (!g.roof || !g.air) g.mode = "danger";
-  else if (broken && b.chute) {
+  if (!g.roof || !g.air) {
+    g.mode = "danger";
+    g.pending = null;
+  } else if (broken && b.chute) {
     g.floor++;
     g.record = Math.max(g.record, g.floor);
     g.hits = wall();
@@ -173,28 +243,33 @@ export function strike(state: Game, i: number): Game {
   return g;
 }
 export function home(state: Game, save = false): Game {
-  const g = { ...state };
+  const g: Game = { ...state, pending: null };
   if (g.mode === "mine") {
-    g.air = Math.max(0, g.air - climbCost(g.floor));
+    g.air = Math.max(0, g.air - ascent(g));
     if (!g.air) return { ...g, mode: "danger" };
   }
   g.cache = null;
   if (g.mode === "danger" && g.bag.length) {
-    if (g.spare) {
-      if (save) g.spare = false;
-    } else g.gift = false;
-    if (!save) {
-      g.cache = {
-        floor: g.floor,
-        stone: g.bag.reduce((a, b) => (a.value >= b.value ? a : b)),
-      };
-      g.bag = [];
+    if (save && atRisk(g)) {
+      if (freeRescue(g)) g.gift = false;
+      else if (g.spare) g.spare = false;
+    } else {
+      const sorted = [...g.bag].sort((a, b) => b.value - a.value);
+      g.bag = pocket(g) ? sorted.splice(0, 1) : [];
+      if (sorted.length) g.cache = { floor: g.floor, stone: sorted[0] };
     }
   }
   g.mode = "home";
   return g;
 }
+export function swap(g: Game, index: number): Game {
+  if (!g.pending || !g.bag[index] || g.mode !== "mine") return g;
+  const bag = [...g.bag];
+  bag[index] = g.pending;
+  return { ...g, bag, pending: null };
+}
 export function descend(g: Game): Game {
+  if (g.mode !== "home" || g.bag.length) return g;
   return {
     ...g,
     run: g.run + 1,
@@ -202,7 +277,7 @@ export function descend(g: Game): Game {
     floor: 1,
     hits: wall(),
     note: "",
-    air: 100 + 25 * g.levels[1],
+    air: airCapacity(g),
     roof: 100 + 25 * g.levels[3],
   };
 }
