@@ -617,10 +617,8 @@ figcaption small {
   --tone: #ffc15b;
   --fire: #b34928;
 }
-.slots button[class*="tier"],
 .prize,
 .atlas > div,
-.swap button,
 figure {
   border: 1px solid var(--tone);
   box-shadow:
@@ -630,10 +628,8 @@ figure {
 figure {
   border-bottom: 12px ridge #985f35;
 }
-.heavy i {
-  animation: pulse 2.7s ease-in-out infinite;
-}
 .sealed i {
+  --tone: #b5a388;
   background: radial-gradient(
     ellipse,
     #272024 18%,
@@ -642,12 +638,6 @@ figure {
     #b49c7d 67%,
     #4a392b
   );
-}
-@keyframes pulse {
-  50% {
-    transform: scale(1.12);
-    filter: brightness(1.4);
-  }
 }
 .shell,
 .prize {
@@ -666,9 +656,6 @@ figure {
   width: 170px;
   color: var(--tone);
   animation: knock 0.24s ease-out;
-}
-.shell.stage1 svg {
-  filter: drop-shadow(0 0 5px var(--tone));
 }
 .shell.stage2 svg {
   animation:
@@ -711,19 +698,9 @@ figure {
     filter: brightness(1.9);
   }
 }
-.assay .row button {
-  flex: 1;
-  padding-inline: 4px;
-}
 .sell {
   background: #d9aa68;
   color: #281c12;
-}
-summary {
-  padding: 16px 0 4px;
-  color: #eac189;
-  cursor: pointer;
-  font-weight: bold;
 }
 .chest {
   margin-bottom: 15px;
@@ -796,15 +773,11 @@ summary {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .heavy i,
   .shell svg,
   .shell.stage2 svg,
   .prize {
     animation: none;
   }
-}
-summary {
-  -webkit-tap-highlight-color: transparent;
 }
 @media (max-height: 700px) and (max-width: 480px) {
   main:has(.slots button:nth-child(5)) canvas {
@@ -817,5 +790,78 @@ summary {
   .slots:has(button:nth-child(5)) {
     margin-top: 4px;
     gap: 4px;
+  }
+}
+.shell {
+  --tone: #dec395;
+}
+.shell.stage2 {
+  --tone: #efbb68;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.choices button {
+  padding: 8px 5px;
+  gap: 5px;
+  font-size: 14px;
+}
+.surfaceLinks {
+  margin: 15px 0;
+}
+.bulk,
+.sponsor,
+.shelf button {
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.shelf button {
+  padding: 5px;
+  font-size: 13px;
+}
+.shelf {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+.empty {
+  --tone: #87684b;
+  display: grid;
+  place-items: center;
+  color: #bfaa8c;
+  min-height: 92px;
+}
+.cavern,
+.group strong {
+  color: var(--tone, var(--gold));
+}
+.cavern {
+  font: 16px Georgia;
+  text-align: center;
+  margin: 0 0 10px;
+}
+.odds small {
+  font-size: 11px;
+}
+.slots:has(button:nth-child(9)) {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.veil section {
+  overscroll-behavior: contain;
+}
+.veil .close {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #332821;
+}
+@media (max-height: 700px) {
+  .cavern {
+    font-size: 13px;
+    margin-bottom: 3px;
   }
 }

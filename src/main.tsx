@@ -1,5 +1,6 @@
+import { rawClass } from "./loot";
 import { Assay } from "./Assay";
-import { Atlas, Rail } from "./Collection";
+import { Atlas, Rail, Showcase } from "./Collection";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -22,6 +23,9 @@ import {
 import {
   block,
   descend,
+  plans,
+  liftPrice,
+  safeSlots,
   gear,
   home,
   minerals,
@@ -200,6 +204,11 @@ function App() {
               {meter(true, g.air, airCapacity(g))}
               {meter(false, g.roof, 100 + 25 * g.levels[3])}
             </div>
+            {g.cavern && (
+              <div className="cavern">
+                Кристальная полость · больше жил и жеод
+              </div>
+            )}
             <div className="shaft">
               <Rail g={g} />
               <div className="wall" key={g.floor}>
@@ -228,7 +237,7 @@ function App() {
                           const next = strike(g, i);
                           tap(sound, h + 1 === b.hp, b.glint !== undefined);
                           const find = next.pending ?? next.bag[g.bag.length];
-                          if (find && (find.tier || find.geode)) pulse(sound);
+                          if (find?.geode) pulse(sound);
                           if (
                             !matchMedia("(prefers-reduced-motion: reduce)")
                               .matches
@@ -341,7 +350,7 @@ function App() {
             <section>
               <div className="row">
                 <Backpack />
-                Рюкзак{pocket(g) && <small> · Сейф-карман</small>}
+                Рюкзак{pocket(g) && <small> · Защита: {safeSlots(g)}</small>}
                 <b>
                   {g.bag.length} / {capacity(g)}
                 </b>
@@ -351,14 +360,7 @@ function App() {
                   const item = g.bag[i];
                   return (
                     <button
-                      className={
-                        item
-                          ? "tier" +
-                            item.tier +
-                            (item.tier ? " heavy" : "") +
-                            (item.geode ? " sealed" : "")
-                          : ""
-                      }
+                      className={rawClass(item)}
                       disabled={!item}
                       key={i}
                       onClick={() => show(String(i))}
@@ -403,15 +405,26 @@ function App() {
               disabled={!!s}
               onClick={() => set(descend(g))}
             >
-              <ArrowDown />В шахту
+              <ArrowDown />В шахту · этаж 1
             </button>
-            <button
-              className="wide"
-              onClick={() => show("Атлас коллекционера")}
-            >
-              <Gem />
-              Атлас · {g.atlas.length} / {minerals.length}
-            </button>
+            {g.record >= 4 && (
+              <button
+                className="wide"
+                disabled={!!s || g.coins < liftPrice}
+                onClick={() => set(descend(g, true))}
+              >
+                Лифт на этаж {g.record - 2} · {liftPrice} мон.
+              </button>
+            )}
+            <div className="choices surfaceLinks">
+              <button onClick={() => show("Атлас коллекционера")}>
+                <Gem />
+                Атлас {g.atlas.length}/{minerals.length}
+              </button>
+              <button onClick={() => show("Витрина")}>
+                Витрина {g.display.length}/3
+              </button>
+            </div>
             {!s && (
               <Assay
                 g={g}
@@ -420,7 +433,9 @@ function App() {
               />
             )}
             <section>
-              {g.blueprint && <small>Чертёж баллона · +15% воздуха</small>}
+              {g.plans.map((id) => (
+                <small key={id}>{plans[id]}</small>
+              ))}
               <h2>
                 <Hammer />
                 Верстак
@@ -460,7 +475,7 @@ function App() {
                 <div className="swap">
                   {g.bag.map((t, i) => (
                     <button
-                      className={"tier" + t.tier}
+                      className={rawClass(t)}
                       key={i}
                       onClick={() => set(swap(g, i))}
                     >
@@ -510,16 +525,19 @@ function App() {
                       камень. Вернуть его можно только в следующем спуске.
                     </p>
                     <p>
-                      Тяжёлые камни с мерцанием особенно ценны. На поверхности
-                      разбейте оболочку тремя ударами. Оставьте находки на полке
-                      или продайте, чтобы купить снаряжение.
+                      Обычный камень открывается одним ударом, жеода или редкая
+                      находка — тремя. Двойной блик указывает на богатую жилу.
+                      Каждый камень в витрине прибавляет 5% кислорода.
                     </p>
                     <p>
-                      Сейф-карман открывается на третьем уровне рюкзака.
-                      Дедовская лебёдка доступна один раз, если среди находок
-                      есть редкая или лучше. Отказ сохранит её.
+                      Первый сейф-карман открывается на третьем уровне рюкзака,
+                      второй — на шестом. Дедовская лебёдка доступна один раз,
+                      если среди находок есть редкая или лучше. Отказ сохранит
+                      её.
                     </p>
                   </>
+                ) : modal === "Витрина" ? (
+                  <Showcase g={g} set={set} />
                 ) : modal === "Атлас коллекционера" ? (
                   <>
                     <h2>{modal}</h2>
@@ -563,7 +581,9 @@ function App() {
                 <p>
                   {s &&
                     pocket(g) &&
-                    "Сейф-карман сохранит самый дорогой камень. "}
+                    (safeSlots(g) === 2
+                      ? "Два лучших камня защищены. "
+                      : "Сейф-карман сохранит самый дорогой камень. ")}
                   {atRisk(g)
                     ? "Без лебёдки лучшую из потерянных находок можно вернуть только в следующем спуске."
                     : s

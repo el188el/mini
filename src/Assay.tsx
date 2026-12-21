@@ -1,9 +1,23 @@
 import { useState } from "react";
 import { Scale, Package, ShieldCheck } from "lucide-react";
 import { Specimen } from "./Collection";
-import { type Game, tiers, minerals } from "./game";
-import { reveal, chest, chestOdds, chestPrice, cut, finish } from "./loot";
-import { platform } from "./platform";
+import { type Game, tiers, minerals, salePrice } from "./game";
+import {
+  reveal,
+  chest,
+  chestOdds,
+  chestPrice,
+  cut,
+  finish,
+  bulkCount,
+  bulkSell,
+  rates,
+  canCut,
+  assayClass,
+  planChance,
+  payouts,
+} from "./loot";
+import { insure, sponsoredChest } from "./platform";
 
 type Props = {
   g: Game;
@@ -16,27 +30,40 @@ export function Assay({ g, set, ring }: Props) {
   const item = g.bag[0];
   const guaranteed = g.pulls % 5 === 4;
   function open() {
+    fail(false);
     const next = reveal(g);
     ring(next.step, item.tier);
     set(next);
   }
-  async function facet(insured: boolean) {
+  const step = item?.facets ?? 0;
+  async function attempt(action: "insurance" | "chest" | "risk") {
     wait(true);
     fail(false);
     try {
-      if (insured && !(await platform.purchase("insurance"))) {
+      const next =
+        action === "insurance"
+          ? await insure(g)
+          : action === "chest"
+            ? await sponsoredChest(g)
+            : cut(g);
+      if (next === g) {
         fail(true);
         return;
       }
-      const next = cut(g, insured);
       set(next);
-      ring(next.bag[0].value > item.value ? 3 : 1, next.bag[0].tier);
+      if (action === "chest") window.scrollTo(0, 0);
+      else ring(next.bag[0].value > item.value ? 3 : 1, item.tier);
     } catch {
       fail(true);
     } finally {
       wait(false);
     }
   }
+  const error = failed && (
+    <small role="alert">
+      Звёзды и реклама в веб-версии недоступны. Ничего не списано.
+    </small>
+  );
   if (!item)
     return (
       <section className="chest">
@@ -49,9 +76,15 @@ export function Assay({ g, set, ring }: Props) {
           {tiers.map((t, i) => (
             <span key={t} className={"tier" + i}>
               {t} <b>{chestOdds(g.pulls)[i]}%</b>
+              <small>Оценка от {payouts[i]} мон.</small>
             </span>
           ))}
         </div>
+        <small>
+          {planChance(g)
+            ? "Шанс получить ещё и чертёж — 4%."
+            : "Все чертежи собраны."}
+        </small>
         <div className="seals">
           {[0, 1, 2, 3, 4].map((i) => (
             <span key={i} className={i < g.pulls % 5 ? "used" : ""} />
@@ -64,7 +97,7 @@ export function Assay({ g, set, ring }: Props) {
         </small>
         <button
           className="wide"
-          disabled={g.coins < chestPrice}
+          disabled={busy || g.coins < chestPrice}
           onClick={() => {
             set(chest(g));
             window.scrollTo(0, 0);
@@ -72,14 +105,34 @@ export function Assay({ g, set, ring }: Props) {
         >
           Купить за {chestPrice} мон.
         </button>
+        <button
+          disabled={busy}
+          className="sponsor"
+          onClick={() => attempt("chest")}
+        >
+          Открыть за звёзды или рекламу
+        </button>
+        {error}
       </section>
     );
   return (
-    <section className={"assay tier" + item.tier}>
+    <section className={assayClass(g)}>
       <h2>
         <Scale />
         Весы пробирщика <b>{g.bag.length} шт.</b>
       </h2>
+      {bulkCount(g) >= 2 && (
+        <button
+          disabled={busy}
+          className="bulk"
+          onClick={() => {
+            set(bulkSell(g));
+            ring(3, 0);
+          }}
+        >
+          Оценить и продать обычные
+        </button>
+      )}
       {g.step < 3 ? (
         <button className={"shell stage" + g.step} onClick={open}>
           <span>
@@ -110,8 +163,7 @@ export function Assay({ g, set, ring }: Props) {
             )}
           </svg>
           <strong>
-            {["Надколоть", "Расколоть", "Отполировать"][g.step]} · {g.step + 1}{" "}
-            / 3
+            {["Надколоть", "Расколоть · 2 / 3", "Отполировать · 3 / 3"][g.step]}
           </strong>
         </button>
       ) : (
@@ -128,47 +180,48 @@ export function Assay({ g, set, ring }: Props) {
             {item.trait && <div>{item.trait}</div>}
             {item.cut && <div>{item.cut}</div>}
           </div>
-          <div className="row">
-            <button disabled={busy} onClick={() => set(finish(g, false))}>
-              На полку
-            </button>
+          <div className="choices">
             <button
               className="sell"
               disabled={busy}
               onClick={() => set(finish(g, true))}
             >
-              Продать за {item.value}
+              Продать за {salePrice(g, item)}
             </button>
+            <button
+              disabled={busy || g.display.length >= 3}
+              onClick={() => set(finish(g, false))}
+            >
+              В витрину · {g.display.length}/3
+            </button>
+            {canCut(g) && (
+              <>
+                <button disabled={busy} onClick={() => attempt("risk")}>
+                  Огранить (риск)
+                </button>
+                <button disabled={busy} onClick={() => attempt("insurance")}>
+                  <ShieldCheck />
+                  Ювелирная страховка
+                </button>
+              </>
+            )}
           </div>
-          {!item.cut && (
-            <details>
-              <summary>Огранка с риском</summary>
+          {canCut(g) && (
+            <>
               <small>
-                65% — цена ×2 или ×3{item.tier < 3 ? " и редкость выше" : ""}.
-                35% — скол и потеря половины цены. Одна попытка.
+                Грань {step + 1} из 3 · {Math.round(rates[step] * 100)}% на ×
+                {2 ** (step + 1)}. При сколе останется 30% начальной оценки (
+                {Math.max(1, Math.round((item.original ?? item.value) * 0.3))}{" "}
+                мон.).
               </small>
-              <button
-                className="wide"
-                disabled={busy}
-                onClick={() => facet(false)}
-              >
-                Рискнуть
-              </button>
-              <button
-                className="wide"
-                disabled={busy}
-                onClick={() => facet(true)}
-              >
-                <ShieldCheck />
-                Ювелирная страховка
-              </button>
               <small>
-                Сразу огранить с защитой от скола. Демопокупка без списания
-                денег.
+                Страховка сохраняет текущую цену при сколе.{" "}
+                {g.trial ? "1 пробная бесплатно" : "Далее — звёзды или реклама"}
+                .
               </small>
-              {failed && <p role="alert">Покупка не завершена</p>}
-            </details>
+            </>
           )}
+          {error}
         </>
       )}
     </section>

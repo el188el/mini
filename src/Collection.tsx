@@ -1,4 +1,14 @@
-import { tiers, baseTier, minerals, type Stone, type Game } from "./game";
+import { move } from "./loot";
+import {
+  row,
+  bonuses,
+  salePrice,
+  tiers,
+  baseTier,
+  minerals,
+  type Stone,
+  type Game,
+} from "./game";
 const hues = [
   195, 43, 151, 272, 349, 212, 29, 177, 322, 185, 356, 140, 229, 204, 278, 19,
 ];
@@ -53,33 +63,52 @@ export function Specimen({ item: s }: { item: Stone }) {
     </svg>
   );
 }
-export function Shelf({ items }: { items: Stone[] }) {
+export function Showcase({ g, set }: { g: Game; set: (g: Game) => void }) {
   return (
-    <div className="shelf">
-      {items.map((item, i) => (
-        <figure key={i} className={"tier" + item.tier}>
-          <Specimen item={item} />
-          <figcaption>
-            {minerals[item.kind]}
-            <small>
-              {tiers[item.tier]}
-              <br />
-              {item.depth ? item.depth + " м" : "Экспедиция"} · {item.grams} г
-              <br />
-              {item.flaw}
-              {item.trait && (
-                <>
-                  <br />
-                  {item.trait}
-                </>
-              )}
-              <br />
-              {item.value} мон.
-            </small>
-          </figcaption>
-        </figure>
+    <>
+      <h2>Витрина · {g.display.length}/3</h2>
+      <p>
+        Каждый выставленный камень даёт +5% O₂ на весь спуск. Сейчас +
+        {5 * g.display.length}%.
+      </p>
+      {(["display", "shelf"] as const).map((from) => (
+        <div key={from}>
+          {from === "shelf" && <h2>В запасе · {g.shelf.length}</h2>}
+          <div className="shelf">
+            {g[from].map((item, i) => (
+              <figure key={i} className={"tier" + item.tier}>
+                <Specimen item={item} />
+                <figcaption>
+                  {minerals[item.kind]}
+                  <small>
+                    {tiers[item.tier]} · {item.grams} г<br />
+                    {item.depth ? item.depth + " м" : "Экспедиция"} ·{" "}
+                    {item.flaw}
+                    <br />
+                    {item.trait} {item.cut}
+                  </small>
+                </figcaption>
+                <button
+                  disabled={from === "shelf" && g.display.length >= 3}
+                  onClick={() => set(move(g, from, i))}
+                >
+                  {from === "shelf" ? "В витрину" : "Снять"}
+                </button>
+                <button onClick={() => set(move(g, from, i, true))}>
+                  Продать за {salePrice(g, item)}
+                </button>
+              </figure>
+            ))}
+            {from === "display" &&
+              Array.from({ length: 3 - g.display.length }, (_, i) => (
+                <figure className="empty" key={"slot" + i}>
+                  Свободно
+                </figure>
+              ))}
+          </div>
+        </div>
       ))}
-    </div>
+    </>
   );
 }
 export function Rail({ g }: { g: Game }) {
@@ -117,20 +146,37 @@ export function Atlas({ g }: { g: Game }) {
       <p>
         Открыто {g.atlas.length} / {minerals.length}
       </p>
-      <div className="atlas">
-        {minerals.map((name, i) => {
-          const item = g.atlas.find((s) => s.kind === i);
-          return (
-            <div key={name} className={"tier" + (item?.tier ?? baseTier(i))}>
-              {item ? <Specimen item={item} /> : <i />}
-              {item ? name : "???"}
-              <small>{tiers[item?.tier ?? baseTier(i)]}</small>
+      {tiers.map((name, tier) => {
+        const progress = row(g, tier);
+        return (
+          <div key={name} className={"group tier" + tier}>
+            <strong>
+              {progress.complete ? "✓ " : ""}
+              {name} · {progress.count}/{progress.total}
+            </strong>
+            <small>
+              {bonuses[tier]} {progress.complete ? "· действует" : ""}
+            </small>
+            <div className="atlas">
+              {minerals.map((title, i) => {
+                if (baseTier(i) !== tier) return null;
+                const item = g.atlas.find((s) => s.kind === i);
+                return (
+                  <div key={title}>
+                    {item ? <Specimen item={item} /> : <i />}
+                    {item ? title : "???"}
+                    {item && (
+                      <small>
+                        {item.value} мон. · {item.cut ?? item.flaw}
+                      </small>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
-      <h2>Моя полка · {g.shelf.length}</h2>
-      {g.shelf.length ? <Shelf items={g.shelf} /> : "Полка пока пуста"}
+          </div>
+        );
+      })}
     </>
   );
 }

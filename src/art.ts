@@ -1,4 +1,4 @@
-import { block, type Game } from "./game";
+import { rich, block, type Game } from "./game";
 type P = [number, number];
 export function draw(canvas: HTMLCanvasElement, g: Game) {
   const c = canvas.getContext("2d")!;
@@ -107,6 +107,7 @@ export function draw(canvas: HTMLCanvasElement, g: Game) {
           [24, 0],
           [42, -7],
         );
+        if (rich(g, glint)) line("#ffe4af", 2, [19, 4], [29, 8], [43, 1]);
         glow(34, -5, 14 + g.levels[2] * 6, "#ffcf7cb0");
         c.restore();
       }
